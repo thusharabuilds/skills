@@ -223,9 +223,18 @@ session expiry entirely:
 1. Compose each block as `['blockName' => 'acme/hero', 'attrs' => [...], 'innerBlocks' => [],
    'innerHTML' => '', 'innerContent' => []]`. The `innerHTML` and `innerContent` keys are
    REQUIRED even when empty — `serialize_blocks()` expects them.
-2. `wp_insert_post` / `wp_update_post` via execute-php with
-   `wp_slash(serialize_blocks($blocks))` — skip `wp_slash()` and backslash escapes get stripped.
-3. Verify as always: read back, `parse_blocks()` round-trip, md5.
+2. Write it the way the editor would: **drop attributes equal to their registered default**
+   (e.g. `align: full` when block.json defaults to full) and **join top-level blocks with a
+   blank line** — `implode("\n\n", array_map('serialize_block', $blocks))`. The editor does both
+   on purpose; core's `serialize_blocks()` does neither, so its output reads as "changed" the
+   moment the editor re-saves it. `scripts/write-blocks.php` does this.
+3. `wp_insert_post` / `wp_update_post` via execute-php with `wp_slash($content)` — skip
+   `wp_slash()` and backslash escapes get stripped.
+4. Verify as always: read back, `parse_blocks()` round-trip, md5. Then, in the editor, check the
+   editor's own serialization equals the stored text
+   (`wp.data.select('core/editor').getEditedPostContent()` vs the REST `content.raw`). Don't use
+   "no unsaved changes" as the test: SCF/ACF v3 blocks mark a page dirty on open however it was
+   written (they set internal attributes on load; open upstream bug, still in SCF 6.9.10).
 
 This does not violate the no-hand-written-HTML rule: core does the serializing, including its
 own escaping of `&`, quotes and `--` inside comment delimiters. The old `&` bug lived in
