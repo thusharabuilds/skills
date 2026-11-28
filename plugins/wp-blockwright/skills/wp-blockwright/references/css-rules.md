@@ -63,6 +63,12 @@ Pieces the whole site shares should look the same whether a core block or a cust
 them, and change in one place. Decide where each lives with one question: *could a core block or
 another page ever need this look?*
 
+Two theme.json layers, easy to mix up: **blocks** are what the owner inserts (Button, Heading,
+a custom Hero) — `styles.blocks.<name>` styles that one block type only. **Elements** are pieces
+that appear inside many blocks (a button, a link, a heading, a caption) — `styles.elements.button`
+styles every button: the Button block's, the Search and File blocks' buttons, and custom blocks'
+buttons that carry `wp-element-button`.
+
 1. **Buttons, links, headings, captions, quotes → theme.json `styles.elements`.** WordPress prints
    these on every page and in the editor; buttons on the class `.wp-element-button`. Custom
    blocks add `wp-element-button` to their buttons and use plain `h2`/`a` tags — no restyling.
@@ -70,10 +76,18 @@ another page ever need this look?*
 2. **Other shared looks (corner shapes, borders, frames, card padding) → theme.json
    `settings.custom`** (shadows → shadow presets). They become `--wp--custom--*` variables that
    core blocks (`var:custom|…` in theme.json) and custom blocks' CSS both use.
-3. **Variants and pieces only the custom blocks use → the plugin's `assets/common.css`**, built
-   from the values above. Core's block style variations (`is-style-outline`) are scoped to the
-   core block's wrapper and don't reach a custom block's button, so a "dark" or "large" variant
-   for custom blocks is a small class there.
+3. **Variants and pieces only the custom blocks use**, built from the values above. Core's block
+   style variations (`is-style-outline`) are scoped to the core block's wrapper and don't reach a
+   custom block's button. In this order:
+   - **Every button in one custom block differs** (size, colour) → theme.json
+     `styles.blocks.<ns/block>.elements.button`. No CSS, and it shows in Global Styles.
+   - **Per-button variants inside a block** (ghost, flipped corners, dark beside a filled one) →
+     a small class in the plugin's `assets/common.css`, **written with two classes**
+     (`.acme-btn.acme-btn--dark`). WordPress prints theme.json styles *after* block stylesheets,
+     all at one-class strength (`:root :where(...)`), so a one-class variant always loses. Two
+     classes also beat the theme's `:hover` / `:focus` / `:active` rules, so the variant holds in
+     every state; add state rules only for what should change (a ghost's outline on hover).
+     Check the focus ring still shows on each variant.
 
 ## Block styles (button variants etc.)
 

@@ -4,7 +4,8 @@
  *
  * Turns plain values into the flattened block data SCF stores
  * (`name: value` + `_name: field_key`, repeaters as `name: count` + `name_0_sub`),
- * writes the page through the serialize_blocks() fast lane, and checks it.
+ * writes the page through the fast lane in the editor's own format (defaults
+ * dropped, a blank line between blocks), and checks it.
  * Use it only for pages made ENTIRELY of the site plugin's own blocks
  * (references/novamira.md, "fast lane").
  *
@@ -89,7 +90,19 @@ if ( $missing ) {
 	return [ 'stopped, nothing written' => $missing ]; // a typo would silently drop content
 }
 
-$content = serialize_blocks( $blocks );
+// Match the editor's serializer: drop attributes equal to their registered default,
+// blank line between top-level blocks. Otherwise the editor reads the page as changed.
+$registry = WP_Block_Type_Registry::get_instance();
+foreach ( $blocks as &$block ) {
+	$type = $registry->get_registered( $block['blockName'] );
+	foreach ( $type ? (array) $type->attributes : [] as $attr => $schema ) {
+		if ( array_key_exists( 'default', $schema ) && array_key_exists( $attr, $block['attrs'] ) && $block['attrs'][ $attr ] === $schema['default'] ) {
+			unset( $block['attrs'][ $attr ] );
+		}
+	}
+}
+unset( $block );
+$content = implode( "\n\n", array_map( 'serialize_block', $blocks ) );
 wp_save_post_revision( $post_id ); // one-click undo for the owner
 $result = wp_update_post( wp_slash( [ 'ID' => $post_id, 'post_content' => $content ] ), true ); // wp_slash: keeps backslashes and quotes intact
 if ( is_wp_error( $result ) ) {

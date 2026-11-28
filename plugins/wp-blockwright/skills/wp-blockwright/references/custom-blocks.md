@@ -23,14 +23,16 @@ Decide per section, and record the mapping in the build log before building:
 | Section needs | Build as |
 |---|---|
 | Plain strings / numbers / booleans / a dropdown | **PHP-only block** (`autoRegister`) |
+| Only shows options-page values (nothing to type) | **PHP-only block** — a setting picks which value |
 | Image picker, WYSIWYG prose, repeater rows | **SCF block** |
 | Markup nobody will ever edit | plain static HTML inside a core block |
 | Content the owner edits as ordinary text | core blocks directly |
 
 PHP-only block limits (first-iteration feature): auto-generated side-panel controls only for
-`string`/`number`/`integer`/`boolean`/`enum`; no media picker, no rich text, no repeater, no
-inner blocks (renders via ServerSideRender); editor preview is a server round-trip. That's
-exactly why rich sections route to SCF.
+text (`string`), number (`number`/`integer`), on/off (`boolean`) and a dropdown (`string` with
+`enum`); no long text, media picker, link, rich text, repeater or inner blocks (renders via
+ServerSideRender); editor preview is a server round-trip. That's exactly why rich sections
+route to SCF.
 
 ## Where block code lives: the site plugin
 
@@ -172,9 +174,14 @@ add_action('init', function () {
 - The render callback **returns** markup, wrapped via
   `get_block_wrapper_attributes(['class' => ..., 'id' => $anchor])` — WP adds the
   `.wp-block-{ns}-{name}` class your CSS scopes to. Escape everything (rules above).
-- Side-panel controls are auto-generated from the attributes — no JS, no build step. **The
-  attribute names ARE the panel labels** (`stat1_label` shows verbatim to the owner) — name
-  attributes as the owner should read them.
+- Side-panel controls are auto-generated from the attributes — no JS, no build step. **Give
+  every attribute a `label`** (`'label' => 'Button text'`); without one the panel shows the raw
+  attribute name. A `string` with `enum` becomes a dropdown whose options show the stored values
+  as they are (there's no separate option label), so pick values that read well: `hours`, not
+  `hrs`.
+- **`block.json` works too.** A folder with `block.json` (`"render": "file:./render.php"`,
+  `"supports": {"autoRegister": true}`, attributes with `label`) registers through the same
+  folder loop as the SCF blocks — no `register_block_type` args needed (tested on WP 7.2).
 - **Real page content never goes in attribute defaults.** Give content attributes empty or
   generic defaults and pass the page's real values as block attributes at assembly time. A
   value equal to its default is NOT serialized into the page — the content then lives

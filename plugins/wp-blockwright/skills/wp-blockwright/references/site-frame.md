@@ -100,9 +100,13 @@ that would have to be rebuilt, and the owner would lose normal menu editing.
 
 Site-wide values in the footer (phone, address, hours) come from the options page, never typed
 into the pattern. A single plain value binds to a core block (references/dynamic-content.md);
-anything with line breaks or several links in one line goes in **one small custom block** for
-just those columns, placed inside the footer pattern among the core blocks. (If the plugin is
-ever off, only that block goes blank; the rest of the footer keeps working.)
+anything with line breaks or several links in one line goes in **one small custom block**,
+placed inside the footer pattern among the core blocks. Footer columns are usually a core grid
+group with one group per column (heading + text), so one block holding several columns would
+sit in a single grid cell: make it **one block placed once per column, with a setting for which
+value it shows** (address / hours / contact). Column headings stay core Heading blocks. It has
+nothing for the owner to type, so it's a PHP-only block (references/custom-blocks.md). (If the
+plugin is ever off, only those blocks go blank; the rest of the footer keeps working.)
 
 ## Mobile header rules
 

@@ -139,20 +139,37 @@ don't count on a wp-cli ability being there.
   (`radius.md` → `--wp--custom--radius--md`). Verify the emitted name before using it.
 - **`appearanceTools: true`** — needed for controls like sticky position on groups.
 - **`styles`**: root colours/font/size, root padding, element styles (`link`, `heading`, `h1`–`h6`,
-  `button`, `caption`). **Hover/focus/active states belong here** (`":hover"`, `":focus"`, `":active"` on
-  `elements.button` and `elements.link`, WP 7.0+, tested) — the owner can retune them in Global
-  Styles. Only animation (transitions, lifts) stays in CSS.
+  `button`, `caption`). **Hover/focus/active states belong here** (`":hover"`, `":focus"`,
+  `":focus-visible"`, `":active"` on `elements.button` and `elements.link`, tested) — the owner
+  can retune them in Global Styles. Only animation (transitions, lifts) stays in CSS. Put the
+  **focus ring on `:focus-visible`**, not `:focus`: it then shows for keyboard users and not on
+  mouse clicks. Keep `:focus` for the colours and set its `outline` to `none` — otherwise a
+  parent theme's own `:focus` outline merges in. Core Button block styles (an Outline or Ghost
+  style) also take `:hover` / `:focus-visible` / `:active` in theme.json on WP 7.0+
+  (`styles.blocks.core/button[.variations.<name>]`); use that where theme.json can express the
+  look, CSS only for what it can't.
 - **The whole button look goes in `elements.button`** — shape (radius, padding, border, font) as
   well as colours. Element styles print on every page and in the editor, for `.wp-element-button`,
   so custom blocks that use that class match the core Button block. Styles put only under
   `styles.blocks.core/button` load only when a core Button block is on the page — the plugin's
   buttons then miss them (real build).
-- **Block-level styles can out-rank element styles.** The parent may set `styles.blocks.core/button`
-  typography; your `elements.button` change then doesn't show on Button blocks. Repeat the
-  values at `styles.blocks.core/button` too (real build: buttons stayed at the parent's
-  size/weight until this).
-- **Section headings, eyebrows and other repeated text styles**: if every section heading looks
-  the same, that's `elements.h2` (etc.), not a class each block re-declares.
+- **Block-level styles out-rank element styles.** If the parent theme sets
+  `styles.blocks.core/button` (radius, padding, typography), that wins over your
+  `elements.button` on core Button blocks — and removing the child's own `core/button` values
+  lets the parent's come back (child and parent theme.json merge). So repeat the button shape
+  and typography at `styles.blocks.core/button` too, **from one definition** in the build script
+  written to both places (real builds: buttons kept the parent's size/weight, then its 10px
+  corners, until this).
+- **Font sizes: defaults per level, token exceptions.** Each heading level (`h1`–`h6`) and body
+  text gets a default size token in `elements` — if every section heading looks the same,
+  that's `elements.h2`, not a class each block re-declares. A section, page or template that
+  needs something else picks **another size token**, never a typed number: on the block (the
+  owner-editable font size), in a custom block's CSS (`var(--wp--preset--font-size--*)`), or on
+  the template's own blocks. Line height and letter spacing may need to change with the size.
+  Choose the heading level for the page outline (screen readers, search), not for its size.
+  **Don't scope a size to a shared container like `core/post-content`** — pages render inside
+  it too, so a "smaller h2 in posts" rule there shrinks every page's section headings (real
+  build).
 - **Root padding + full-bleed**: `styles.spacing.padding` left/right is the site gutter — pair it
   with `settings.useRootPaddingAwareAlignments: true` so `alignfull` sections reach the edge while
   their content keeps the gutter.
