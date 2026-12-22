@@ -131,20 +131,33 @@ label too, because the Breadcrumbs block shows it ("Projects", not "Project arch
 way to a valid file is to build it once in SCF on a local site, export the JSON, and delete the
 database copy. Flush rewrite rules once after the first deploy, or the new URLs return 404.
 
-**Which listing to build:**
-- **A plain list or grid of entries** → Query Loop with the post type set (inherit off), same
-  recipe as the blog list. The owner tunes columns and order in the side panels.
-- **Anything more** — tabs per category, grouped sections with counts, a featured item per
-  group, extra per-item links — → a custom block that queries the entries in PHP
-  (`get_posts`/`get_terms`) and lays them out. The owner still edits entries as entries; the
-  block's own fields hold only its headings and labels. Query Loop can only repeat one card.
-- Inside a Query Loop, for card logic core can't express, a dynamic PHP block reading
-  `$block->context['postId']` (`usesContext: ['postId']`) — never an SCF/instance-field block
-  inside a loop.
-- **"Related items" on a single page** → Query Loop's "exclude current post" option (WP 7.1+).
-- Query Loop can't select a post type that isn't public. It shows blog posts instead.
-- A PHP filter on a Query Loop changes only the front end. The editor preview uses the REST API and
-  needs the same filter there (`rest_<type>_query`).
+**Lists of entries: build one card and use it everywhere.** The home page, the archive and
+"related items" usually show the same card. Write it once as a PHP function in the site plugin
+(`acme_service_card($post)`), and give each place a small block that chooses the entries
+(`get_posts()`) and prints that card. The card is then changed in one place, and pages of these
+blocks need no Gutenberg queue.
+
+- The block's own fields hold only its heading, intro and labels. The owner edits entries as
+  entries. When there are none, the block prints a short message or nothing, and says why in the
+  editor.
+- Archives: put the list block in `archive-<type>.html` (references/custom-blocks.md, "Sections
+  placed in a template").
+- **A custom list has no page numbers.** If it can grow past a page or two, have the archive block
+  loop the main query and print `the_posts_pagination()`, with the page size set in
+  `pre_get_posts`. The Site Editor has no main query, so use `get_posts()` in the preview.
+
+**Blog posts use Query Loop**, which brings paging and layout controls. If the home page shows
+blog posts in a card of its own design, a custom block with a shared card is fine there too.
+
+If the owner wants WordPress's layout controls for a custom post type, Query Loop works for that as
+well (`inherit` off, same settings as the blog list), with these limits:
+
+- It can't select a post type that isn't public. It shows blog posts instead.
+- A PHP filter on it changes only the front end. The editor preview uses the REST API and needs the
+  same filter there (`rest_<type>_query`).
+- Card logic core can't express needs a PHP block that reads `$block->context['postId']`
+  (`usesContext: ['postId']`), never a block with its own fields.
+- "Exclude current post", for related items, needs WP 7.1.
 
 **Which single page to build:**
 - **Article-like** (a title, a photo, text, a few facts) → core post blocks and bindings, as in

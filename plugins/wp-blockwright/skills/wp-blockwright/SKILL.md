@@ -84,8 +84,8 @@ In the same message:
 | One-off section with images, links, rich text or rows (most sections) | SCF block | the block on that page |
 | Section with only plain fields, or only options-page values | PHP-only block (`autoRegister`) | the block, or the options page |
 | Header, footer, mobile menu | Core blocks in child theme patterns | theme files, editable in the Site Editor |
-| Plain list or grid of entries | Query Loop + core post blocks | the looped post |
-| Listing with tabs, groups or a featured item | Custom block that queries in PHP | the entries |
+| List of custom post type entries (services, projects, team), on any page or archive | Custom block that queries in PHP, with one card shared by every list | the entries |
+| Blog list, categories, related posts | Query Loop + core post blocks | the posts |
 | Page for each entry, article-like | Template of core post blocks | the queried post |
 | Page for each entry, with designed sections (projects, services) | Custom blocks placed in the template | facts from the queried post, shared wording in the template |
 | One custom-field value | Block Bindings on a core block | post meta or the options page |
