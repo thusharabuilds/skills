@@ -137,6 +137,8 @@ your report.
 - **Field keys never change once a page stores data.** The page points at keys, not names.
 - **One h1 per page.** `core/post-title` defaults to h2, so archives and single templates need
   `level: 1`.
+- **Open every photo before writing its alt text.** The design's own alt text
+  may describe a different one.
 - **Name blocks after what the owner sees** ("Hero", "Services"), with a description that says how
   to edit them.
 - **A step is done when it works at 390px, 700px and desktop**, with the mobile menu open too.

@@ -37,7 +37,8 @@ updates.
 
 Name tokens by role, with the same names on every site, not the parent's slugs (`base`,
 `contrast`, `accent-1`). Block stylesheets then read the same everywhere, and the name says what a
-colour is for. A starting set:
+colour is for. The one exception is a child theme that only changes the parent's look (see the next
+section). A starting set:
 - Grounds: `surface`, `surface-soft`, `surface-hover`
 - Text on light grounds: `ink`, `ink-strong`, `ink-muted`
 - Dark grounds: `dark`, `dark-soft`. Text on them: `on-dark`, `on-dark-muted`
@@ -58,8 +59,15 @@ WP kebab-cases the emitted variable (`--wp--preset--font-size--2-xl`) but transl
 ## Re-pointing the parent's styles
 
 A child preset array (palette, font sizes, families, spacing) **replaces** the parent's, so every
-parent style, template and pattern that names a parent slug loses its look. `scripts/build-child.py`
-fixes this from one config file:
+parent style, template and pattern that names a parent slug loses its look.
+
+**If the site keeps the parent's header, footer and templates** and the child only changes the look,
+skip the script. Write a short `theme.json` by hand that gives the parent's slugs your values, adds
+the few roles the parent lacks, and names each one by its role. Nothing needs re-pointing. Hide the
+parent's style variations (below) here too.
+
+**If the child has its own templates or parts**, `scripts/build-child.py` does the re-pointing from
+one config file:
 
 1. Copy the parent theme to `wp-build/reference/<parent>/`. It is a read-only reference.
 2. Copy `scripts/child-config.example.py` to `wp-build/tools/child-config.py` and fill in your
