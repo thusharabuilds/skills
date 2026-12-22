@@ -316,7 +316,7 @@ fake form can go live and lose enquiries.
 
 ## Not tested yet
 
-Try these on staging before relying on them:
+Try these on a staging or local copy before relying on them:
 
 - **Pattern Overrides with custom blocks** (7.0): one synced band with different text per page, via
   `block_bindings_supported_attributes`.

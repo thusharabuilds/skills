@@ -32,11 +32,16 @@ in WordPress directly, agree colours, fonts, spacing and section layouts before 
 
 ## Before any write: the safety gate
 
-**Write nothing until the owner has confirmed, in this conversation, that the site is a staging
-or local copy and that backups are on.** `execute-php` runs any PHP on the site with no sandbox,
-so this holds for small and additive changes too. Being told to build ("just get it live") is not
-that confirmation, and neither is an owner who can't be reached: report what you are blocked on
-and stop there. Never build on production.
+**Write nothing until the owner has confirmed, in this conversation, that there is a fresh backup
+of this site, files and database.** `execute-php` runs any PHP on the site with no sandbox, so
+this holds for small and additive changes too. If there is no backup, ask them to take one with
+their host or backup plugin. Being told to build ("just get it live") is not that confirmation,
+and neither is an owner who can't be reached: report what you are blocked on and stop there.
+
+**In the same message, strongly recommend a staging or local copy for major changes** (a new theme,
+a redesign, a new home page), because visitors see every change on a live site as it happens. The
+owner decides. If they choose the live site, build new pages as drafts, and ask before anything
+visitors will notice, such as switching the theme or the front page.
 
 Then make one read-only `execute-php` check:
 
