@@ -1,82 +1,63 @@
-# Step 3 — Page sections as custom blocks + page assembly
+# Page sections as custom blocks
 
 ## Contents
-- Choosing the block type per section
-- Where block code lives: the site plugin
-- Shared CSS for several blocks
-- The block-authoring workflow
-- Escape every field at the point of output
-- PHP-only block recipe (WP 7.0 autoRegister)
-- SCF block recipe (block.json, v3, inline editing)
-- SCF field groups — local JSON in the plugin
-- Assembling the page from block JSON
-- `&` and special characters (old bug, now fixed)
-- Layout and design patterns
+- Choosing the block type
+- The site plugin
+- Shared CSS
+- Escaping
+- SCF blocks (block.json, v3, inline editing)
+- Links in the editor preview
+- PHP-only blocks
+- Blocks inside headers, footers and patterns
+- SCF field groups
+- Putting blocks on a page
+- Sections placed in a template
 - Placing the owner's form
-- Page setup details
-- WP 7.1+ options to try (not yet tested)
+- Not tested yet
 
-## Choosing the block type per section
+## Choosing the block type
 
-Decide per section, and record the mapping in the build log before building:
-
-| Section needs | Build as |
+| The section needs | Build |
 |---|---|
-| Plain strings / numbers / booleans / a dropdown | **PHP-only block** (`autoRegister`) |
-| Only shows options-page values (nothing to type) | **PHP-only block** — a setting picks which value |
-| Image picker, WYSIWYG prose, repeater rows | **SCF block** |
-| Markup nobody will ever edit | plain static HTML inside a core block |
-| Content the owner edits as ordinary text | core blocks directly |
+| Image, link, rich text or rows, or typing straight into the preview | **SCF block** |
+| Only text, number, on/off or a dropdown | **PHP-only block** |
+| Only options-page values, nothing to type | **PHP-only block** with a setting for which value |
+| Ordinary text the owner formats freely | core blocks |
 
-PHP-only block limits (first-iteration feature): auto-generated side-panel controls only for
-text (`string`), number (`number`/`integer`), on/off (`boolean`) and a dropdown (`string` with
-`enum`); no long text, media picker, link, rich text, repeater or inner blocks (renders via
-ServerSideRender); editor preview is a server round-trip. That's exactly why rich sections
-route to SCF.
+PHP-only blocks have no long text, media, link, rich text, rows or inner blocks, and are edited
+only in the side panel. That is why most sections are SCF blocks.
 
-## Where block code lives: the site plugin
+## The site plugin
 
-Custom blocks live in **one small plugin per site**, `<site>-blocks` (e.g. `acme-blocks`) — not
-FluentSnippets, not the child theme.
+Blocks live in one plugin per site. In the theme, a theme switch would blank every section. In
+FluentSnippets, CSS loads on every page and can miss the editor.
 
-- Why a plugin, not the theme: these blocks render with PHP; if their code disappears, every
-  section using them goes blank. A theme switch would do exactly that. A plugin survives theme
-  changes and can be reused on the next client site.
-- Why not FluentSnippets: block.json gives per-block CSS loaded only where the block is used and
-  inside the editor iframe; snippet CSS loads everywhere and the legacy `acf_register_block_type`
-  style options can miss the iframed editor. Same code either way, so no extra risk.
-- FluentSnippets stays for small non-block tweaks only (references/fluentsnippets.md).
-
-Layout (tested):
 ```
 acme-blocks/
-├── acme-blocks.php          # header + the registrations below
-├── AGENTS.md                # what's here, how to deploy, field-key rule
-├── assets/common.css        # pieces several blocks share (see "Shared CSS")
-├── fields/                  # site-wide SCF local JSON: post types, taxonomies,
-│                            #   options-page and CPT field groups
-├── inc/                     # options page, bindings source, CPT helpers (PHP)
-└── blocks/
-    └── hero/                # one folder per block, named after the section
-        ├── block.json
-        ├── render.php
-        ├── style.css
-        └── fields/group_acme_hero.json   # SCF field group (local JSON)
+├── acme-blocks.php          # registrations below
+├── AGENTS.md                # what is here, how to deploy
+├── assets/common.css        # pieces several blocks share
+├── fields/                  # SCF JSON for post types, taxonomies, options page
+├── inc/                     # options page, bindings source, helpers
+└── blocks/hero/             # one folder per block
+    ├── block.json  render.php  style.css
+    └── fields/group_acme_hero.json
 ```
+
 Main file:
 ```php
 /**
- * Plugin Name:      Acme Blocks
- * Description:      Custom page sections for Acme. One folder per block in /blocks.
- * Version:          0.1.0
+ * Plugin Name:       Acme Blocks
+ * Description:       Custom page sections for Acme. One folder per block in /blocks.
+ * Version:           0.1.0
  * Requires at least: 7.0
- * Requires Plugins: secure-custom-fields
- * Update URI:       false
- * Text Domain:      acme-blocks
+ * Requires Plugins:  secure-custom-fields
+ * Update URI:        false
+ * Text Domain:       acme-blocks
  */
 defined('ABSPATH') || exit;
 foreach (glob(__DIR__ . '/inc/*.php') as $file) require $file;
-add_action('init', function () { // shared handles first: block.json can only name registered handles
+add_action('init', function () { // before the blocks: block.json can only name registered handles
   wp_register_style('acme-blocks-common', plugins_url('assets/common.css', __FILE__), [], '0.1.0');
   wp_style_add_data('acme-blocks-common', 'path', __DIR__ . '/assets/common.css'); // lets WP inline it
 }, 4);
@@ -84,121 +65,49 @@ add_action('init', function () {
   foreach (glob(__DIR__ . '/blocks/*/block.json') as $file) register_block_type(dirname($file));
 }, 5);
 add_filter('acf/settings/load_json', function ($paths) {
-  $paths[] = __DIR__ . '/fields'; // site-wide definitions that belong to no single block
+  $paths[] = __DIR__ . '/fields';
   foreach (glob(__DIR__ . '/blocks/*/fields', GLOB_ONLYDIR) as $dir) $paths[] = $dir;
   return $paths;
 });
 ```
-`Update URI: false` stops WordPress.org ever offering an "update" from a same-named plugin. Use
-`Requires Plugins: advanced-custom-fields` instead if the site runs ACF. There is deliberately no
-`save_json` path: the JSON files are read-only definitions that ship with the code, and SCF shows
-them greyed out with no edit button, so nobody changes the content model from the dashboard by
-accident (a field the code doesn't know about would just be ignored).
 
-## Shared CSS for several blocks
+- `Update URI: false` stops WordPress.org offering an update from a plugin with the same name.
+- On an ACF site use `Requires Plugins: advanced-custom-fields`.
+- There is no `save_json` path on purpose: SCF then shows the definitions greyed out, so nobody
+  changes the content model from the dashboard.
 
-Button variants, list rows, photo frames, a status dot — anything two or more blocks draw — goes
-in one `assets/common.css`, registered as a handle before the blocks (main file above) and listed
-**first** in each block's `style`: `"style": ["acme-blocks-common", "file:./style.css"]`. WordPress
-loads it once per page, only when one of the blocks is present, and inside the editor iframe too.
-Copying the same rules into each block's `style.css` drifts the moment one copy is edited.
+Bump the plugin and block.json versions with each change, or browsers keep the old CSS. After the
+first deploy, `activate_plugin()` and check each block is registered.
 
-What does NOT go here: anything a core block or another page could also need. Buttons, links and
-headings take their look from theme.json elements; corner shapes, borders and shadows from
-theme.json custom values (references/css-rules.md, "Global components"). The shared file holds
-only what is specific to the plugin's blocks, built from theme tokens.
+## Shared CSS
 
-Two rules every site's `common.css` starts with:
+Pieces that two or more blocks draw (button variants, cards, section heads) go in
+`assets/common.css`, listed first in each block's `style`. WordPress loads it only when one of the
+blocks is on the page, and in the editor too. Looks a core block could also need belong in
+theme.json (references/css-rules.md).
+
+Start it with the scoped box-sizing reset and:
+
 ```css
-/* Sections butt together: beats core's 24px block gap between top-level blocks
-   (:root :where(.is-layout-constrained) > * prints after us at equal specificity). */
+/* Sections sit flush: beats core's block gap between top-level blocks. */
 :root .acme-section { margin-block: 0; }
 ```
-plus the scoped box-sizing reset (references/css-rules.md). Each section block carries the
-`acme-section` class and brings its own `padding-block`, so spacing between sections is decided
-by the sections, not by core.
 
-## The block-authoring workflow
+Each section has the `acme-section` class and brings its own `padding-block`.
 
-1. **Author locally first** in `wp-build/plugins/<site>-blocks/` (source of truth, in Git).
-   `php -l` every PHP file.
-2. **Deploy** (references/novamira.md, "Local or hosted"): on a local site copy the folder into
-   `wp-content/plugins/`; on a hosted site ship it as a zip. Then `activate_plugin()` once.
-3. Verify: each block registered (`WP_Block_Type_Registry::get_instance()->is_registered()`), the
-   block's CSS present on a page that uses it and **absent** on one that doesn't, marker strings
-   present in the deployed files. Bump the plugin and block.json `version` on every change.
+## Escaping
 
-## Escape every field at the point of output
+SCF and block attributes arrive unescaped, and a render file runs on every page view, so one raw
+field is a site-wide XSS hole. Escape where the value is printed:
 
-Everything a render callback reads — `get_field()`, `get_sub_field()`, block attributes —
-arrives unescaped; ACF/SCF never escapes `get_field()` for you. A render callback runs on
-every page view, so a single unescaped field is a standing site-wide XSS. This exact pattern
-(a field or block attribute echoed raw) is behind real vulnerabilities in major block
-plugins. Escape at the echo, matched to where the value lands:
+- Text: `esc_html()`. Attributes: `esc_attr()`. Links: `esc_url()`. Numbers: `(int)`.
+- `wp_kses_post()` only for fields meant to hold rich text.
+- Images: pass the attachment ID to `wp_get_attachment_image()`.
+- Icons: the owner picks a name from a select field, and the SVG comes from a fixed PHP list.
+  Never print SVG from a field.
 
-- Text between tags → `esc_html()`. Inside an HTML attribute → `esc_attr()`. An
-  `href`/`src` → `esc_url()`. Numbers → cast `(int)`.
-- `wp_kses_post()` ONLY for a field deliberately meant to hold rich text — nothing else
-  gets it.
-- Icons and other inline SVG: the owner picks a *name* from a select field; the SVG lives
-  in a fixed PHP array behind an `isset()` check. Raw SVG never comes from a field.
-- Images: pass the attachment ID to `wp_get_attachment_image()` — it escapes its own output.
+## SCF blocks (block.json, v3, inline editing)
 
-## PHP-only block recipe (WP 7.0 autoRegister)
-
-```php
-add_action('init', function () {
-  register_block_type('acme/section-heading', [
-    'title'      => 'Section Heading',
-    'attributes' => [
-      'eyebrow' => ['type' => 'string', 'default' => ''],
-      'heading' => ['type' => 'string', 'default' => ''],
-      'level'   => ['type' => 'integer', 'default' => 2],  // give heading blocks a level!
-      'anchor'  => ['type' => 'string', 'default' => ''],
-    ],
-    'supports'        => ['autoRegister' => true, 'anchor' => true],
-    'render_callback' => 'acme_render_section_heading',
-  ]);
-});
-```
-
-- **Owner editing is content-only, by design — a deliberate v1 limitation.** The side panel
-  exposes exactly the block's attributes — no colour, spacing, or typography panels — so keep
-  `supports` to `autoRegister` + `anchor`. The block's look lives in its token-based CSS;
-  restyling happens through `theme.json` / Global Styles, never per-block controls.
-  (Owner-facing styling controls are deferred material for a future version.)
-- **Fast-lane blocks additionally declare `'align' => ['full']` and paint their own
-  background in CSS** (references/novamira.md): with no `core/group` wrapper to carry
-  full-width and the background wash, a block missing them renders white-on-white. The align
-  entry is a structural rendering requirement, not an owner styling control.
-- The render callback **returns** markup, wrapped via
-  `get_block_wrapper_attributes(['class' => ..., 'id' => $anchor])` — WP adds the
-  `.wp-block-{ns}-{name}` class your CSS scopes to. Escape everything (rules above).
-- Side-panel controls are auto-generated from the attributes — no JS, no build step. **Give
-  every attribute a `label`** (`'label' => 'Button text'`); without one the panel shows the raw
-  attribute name. A `string` with `enum` becomes a dropdown whose options show the stored values
-  as they are (there's no separate option label), so pick values that read well: `hours`, not
-  `hrs`.
-- **`block.json` works too.** A folder with `block.json` (`"render": "file:./render.php"`,
-  `"supports": {"autoRegister": true}`, attributes with `label`) registers through the same
-  folder loop as the SCF blocks — no `register_block_type` args needed (tested on WP 7.2).
-- **Real page content never goes in attribute defaults.** Give content attributes empty or
-  generic defaults and pass the page's real values as block attributes at assembly time. A
-  value equal to its default is NOT serialized into the page — the content then lives
-  invisibly in the block code, and editing the code's defaults silently rewrites every page
-  that relied on them (observed live).
-- Editor styling: register the block's stylesheet (`wp_register_style`) and pass its handle as
-  `'style'` in the `register_block_type` args, then confirm it loads inside the editor iframe —
-  WP 7.0 had a quirk where autoRegister blocks missed their editor CSS.
-- Code lives in the site plugin (e.g. `blocks/section-heading/register.php` required from the
-  main file), same as SCF blocks.
-- **WP 7.0+: mark content attributes `"role": "content"`** (not yet tested here). Without it,
-  the block's text can't be edited when it sits inside a pattern or template part that uses
-  content-only editing, and the block can drop out of List View.
-
-## SCF block recipe (block.json, v3, inline editing)
-
-`blocks/hero/block.json`:
 ```json
 {
   "$schema": "https://schemas.wp.org/trunk/block.json",
@@ -215,133 +124,168 @@ add_action('init', function () {
   "acf": { "blockVersion": 3, "mode": "preview", "renderTemplate": "render.php" }
 }
 ```
-This is the ACF-recommended way since 6.0; `acf_register_block_type()` is legacy. The
-`description` is what the owner sees in the inserter — tell them how to edit it.
 
-- **Always `"blockVersion": 3`.** That's SCF's current block engine (v1 is deprecated): a toolbar
-  pencil and an "Open Expanded Editor" sidebar button open the fields in a wide modal. Legacy
-  v1/v2 blocks never showed their edit toggle in WP 7.0's always-iframed editor. Known quirk:
-  opening the expanded editor migrates stored data to field-key format and marks the post dirty
-  with zero edits — expected and safe.
-- **Inline editing (SCF 6.9+, free — the biggest owner win).** In `render.php`:
-  - Text / Textarea → typed straight into the preview: add
-    `acf_inline_text_editing_attrs('heading')` to the element holding the text.
-  - Image, Link, WYSIWYG, Repeater → click opens a small toolbar editor: add
-    `acf_inline_toolbar_editing_attrs(['button'])` to the element. A repeater edits as a whole,
-    not per row.
-  - **Only in the editor.** Both helpers print their attributes everywhere, so unguarded they
-    ship `data-acf-inline-contenteditable` and "Type to edit..." placeholders to every visitor.
-    Wrap them once at the top of `render.php` and use the wrappers:
-    ```php
-    $txt = fn($field) => $is_preview && function_exists('acf_inline_text_editing_attrs')
-      ? acf_inline_text_editing_attrs($field) : '';
-    $bar = fn($fields) => $is_preview && function_exists('acf_inline_toolbar_editing_attrs')
-      ? acf_inline_toolbar_editing_attrs($fields) : '';
-    ```
-    Then `<h1 class="acme-hero__title" <?php echo $txt('heading'); ?>>`. Verify with curl: zero
-    `data-acf-inline` strings on the front end.
-  - In preview (`$is_preview`), render an empty-state placeholder for an empty link/image so the
-    owner has something to click.
-- **Hide with a class, not the `hidden` attribute.** SCF's editor preview drops boolean HTML
-  attributes, so tabs or panels hidden with `hidden` all show at once in the editor. Add a class
-  (`is-hidden`) with `display: none` alongside it; front-end scripts toggle both.
-- **Use SCF's own field types as they are** — a button is a Link field, a list is a Repeater, a
-  photo is an Image field (return `id`, render with `wp_get_attachment_image()`). Don't split
-  fields into Text just to make them typeable in place; the toolbar pop-up is fine for the rest.
-- `render.php` gets `$block`, `$content`, `$is_preview`, `$post_id`. Wrap output with
-  `get_block_wrapper_attributes()` and set `id` from `$block['anchor']`. Escape every field.
+`"blockVersion": 3` matters: older versions don't show their edit button in WP 7.0's editor.
 
-Icon/asset choices: expose a select field whose values map to an inline-SVG library inside the
-render callback — the owner picks "Shield (assurance)" from a dropdown, never touches SVG.
+`render.php` receives `$block`, `$content`, `$is_preview` and `$post_id`. Wrap the output with
+`get_block_wrapper_attributes()` and set `id` from `$block['anchor']`.
 
-**Buttons in custom blocks** get the class `wp-element-button` (plus a variant class if needed),
-so they take the theme's button look from theme.json `styles.elements.button` — the same rules
-the core Button block uses (references/css-rules.md). Don't restyle the base button per block.
+**Inline editing (SCF 6.9+)** lets the owner type in the preview. Put these helpers in `inc/`:
 
-**Decorations the theme also uses** (a border band, a motif): the block keeps its own copy of the
-file in its folder, with a comment naming the master copy in the theme. Pointing at the theme's
-file would make the block depend on that theme; a tiny duplicated SVG is the cheaper trade.
-
-## SCF field groups — local JSON in the plugin
-
-Keep each block's field group as a JSON file in `blocks/<name>/fields/` and point SCF at those
-folders with the `acf/settings/load_json` filter (main file above). Tested: SCF loads the group
-from the file (nothing in the database), repeater sub-fields included, and the group ships with
-the code. Location rule: `[{ "param": "block", "operator": "==", "value": "acme/hero" }]`.
-Sub-fields carry `"parent_repeater": "<repeater key>"`.
-
-Site-wide definitions go in the plugin's root `fields/`: custom post types (`post_type_*.json`),
-taxonomies (`taxonomy_*.json`) and the field groups for them and for the options page (tested —
-SCF local JSON loads all of these). Options pages themselves can't be local JSON in SCF; register
-them in PHP (references/dynamic-content.md). Write fields with fixed, readable keys
-(`field_acme_service_price`) — block data and post meta point at keys.
-
-**Never use the `scf/create-field-group` ability** — it creates the group with ZERO field objects
-(text still renders from raw meta, but images return a bare ID and repeaters a row count).
-Diagnose with `acf_get_field('field_key')` → NOT FOUND.
-
-If you must create a group in the database instead (a site that can't take plugin files):
-`acf_import_field_group($full_definition)` — then **check every sub-field key with
-`acf_get_field()`, not just the top-level ones.** A real import created a repeater but silently
-skipped its sub-field; the repeater rendered empty with an "Undefined array key _name" warning.
-Fix: `acf_update_field([... 'parent' => <repeater post ID>, 'parent_repeater' => <repeater key>])`.
-
-**Field keys are the contract.** Page block data references field *keys*
-(`_field_name: field_key`), so groups can be recreated safely as long as the keys are reused —
-and must never change once pages store data.
-
-## Assembling the page from block JSON
-
-Compose the page as `{name, attributes, innerBlocks}` via the Gutenberg queue (recipe in
-references/novamira.md). ACF block data uses the **flattened meta format** inside
-`attributes.data`:
-
-```
-"data": {
-  "heading": "Plan with confidence",  "_heading": "field_abc123",
-  "image": 42,                        "_image": "field_def456",   // attachment ID
-  "items": 3,                                                      // repeater = row count
-  "items_0_label": "CPA, CA",         "_items_0_label": "field_ghi789",
-  ...
+```php
+// Editor only: SCF prints these attributes everywhere, so visitors would get editable markup.
+function acme_edit_text($field, $is_preview) { // Text and Textarea: type in place
+  return $is_preview && function_exists('acf_inline_text_editing_attrs') ? acf_inline_text_editing_attrs($field) : '';
+}
+function acme_edit_bar($fields, $is_preview) { // Image, Link, WYSIWYG, Repeater: small pop-up editor
+  return $is_preview && function_exists('acf_inline_toolbar_editing_attrs') ? acf_inline_toolbar_editing_attrs((array) $fields) : '';
 }
 ```
 
-Every field: `field_name: value` plus `_field_name: field_key`. Repeaters: `items: <count>` +
-one flattened row entry per sub-field. Image fields take the attachment ID.
+Use them on the element that shows the value:
+`<h1 class="acme-hero__title" <?php echo acme_edit_text('heading', $is_preview); ?>>`
 
-**Don't hand-write this format — use `scripts/write-blocks.php`.** Give it each block's name and
-plain values (strings, attachment IDs, link arrays, repeater rows as lists); it reads the real
-field keys from the block's field group, flattens everything, and — for a page made only of the
-plugin's blocks — writes it through the fast lane with `wp_slash()`, then checks the stored copy
-and your marker strings. It stops before writing if a value names a field that doesn't exist (a
-typo would otherwise drop that content silently). There is no official SCF/ACF helper for this;
-hand-flattening is where wrong keys creep in, and a wrong key shows as an empty field in the
-editor. For pages that mix in core blocks, use only its flattening part to build each block's
-`data` for the queue.
+- In the preview, show a placeholder for an empty text, link or image, so there is something to
+  click.
+- A repeater is edited as a whole, not row by row.
+- Use SCF's own field types: a button is a Link field, a list is a Repeater. Don't split them into
+  Text fields to make them typeable.
+- SCF's preview drops boolean HTML attributes, so panels hidden with `hidden` all show in the
+  editor. Add a class with `display: none` beside it, and have the script change both.
+- Buttons get the class `wp-element-button`, so they take the theme's button look.
+- Scripts (`viewScript`) only add to what already works: without JavaScript, every tab panel or
+  slide is still readable.
 
-## `&` and special characters (old bug, now fixed)
+## Links in the editor preview
 
-Older Novamira versions lost backslashes when finalizing, turning `\u0026` into a bare `u0026`
-or `\&`. Fixed since 1.11.3. If a page ever shows a bare `u0026`, repair with a `parse_blocks` →
-fix → `serialize_blocks` round-trip and `wp_update_post` with `wp_slash()`. The escaped form
-`\u0026` (with its backslash) is normal — don't "fix" it.
+The editor canvas is an iframe. A click on a real link in a block preview loads that link inside
+it. Sites like `wa.me` refuse to be framed, and the editor then crashes with a cross-origin
+`SecurityError`. Write normal links in `render.php`, and remove `href` in the preview once for all
+blocks, in `inc/`:
 
-## Layout and design patterns
+```php
+add_action('acf/blocks/pre_block_template_render', function ($block, $content, $is_preview) {
+  $GLOBALS['acme_preview_buffers'][] = $is_preview && str_starts_with((string) ($block['name'] ?? ''), 'acme/');
+  if (end($GLOBALS['acme_preview_buffers'])) ob_start();
+}, 10, 3);
+add_action('acf/blocks/post_block_template_render', function () {
+  if (!array_pop($GLOBALS['acme_preview_buffers'])) return;
+  $tags = new WP_HTML_Tag_Processor((string) ob_get_clean());
+  while ($tags->next_tag('a')) $tags->remove_attribute('href');
+  echo $tags->get_updated_html();
+});
+```
 
-- **Full-bleed section background**: a `core/group` with `align: "full"`, a className for the
-  wash, and constrained layout — the custom block sits inside; the group carries the anchor.
-- A hero that must match exact container widths can be `alignfull` and manage its own containers;
-  ordinary sections stay content-width and let the theme constrain them.
-- **Cross-section anchors**: before finishing, walk the nav and confirm every `#target` exists.
+Visitors still get the links. Don't use `pointer-events: none`: it blocks inline editing as well.
+
+## PHP-only blocks
+
+A folder with a `block.json` registers through the same loop as the SCF blocks:
+
+```json
+{
+  "apiVersion": 3,
+  "name": "acme/contact-details",
+  "title": "Contact details",
+  "description": "Shows contact details from Site settings. Change them there and every page updates.",
+  "category": "theme",
+  "attributes": {
+    "item": { "type": "string", "enum": ["contact", "hours", "address"], "default": "contact", "label": "Details to show" }
+  },
+  "supports": { "autoRegister": true, "anchor": true, "html": false, "align": ["wide", "full"] },
+  "style": ["acme-blocks-common", "file:./style.css"],
+  "render": "file:./render.php"
+}
+```
+
+- Give every attribute a `label`, or the panel shows its raw name. A dropdown shows the `enum`
+  values as they are, so choose readable ones.
+- **Keep real page content out of defaults.** A value equal to its default isn't saved in the
+  page, so changing the default in code later rewrites every page that relied on it.
+- Keep `supports` to what is above. The block's look comes from tokens and Global Styles, not from
+  colour and spacing controls on each block.
+- Heading blocks need a `level` attribute.
+
+## Blocks inside headers, footers and patterns
+
+Since WP 7.0, template parts and patterns open in content-only mode. A block with no content
+attribute is then missing from List View and can't be selected.
+
+- Attributes the owner should edit there: `"role": "content"`.
+- A block with nothing to type: `"supports": { "contentRole": true }`.
+- A setting the owner shouldn't change there (which value a footer column shows): no role.
+- A block in a constrained group needs `"align": ["wide"]` support to reach the wide width.
+
+## SCF field groups
+
+One JSON file per block in `blocks/<name>/fields/`, with the location rule
+`[{ "param": "block", "operator": "==", "value": "acme/hero" }]`. Repeater sub-fields carry
+`"parent_repeater": "<repeater key>"`. Use fixed, readable keys (`field_acme_hero_heading`). Pages
+store the keys, so they never change once content exists.
+
+Post types, taxonomies and their field groups go in the plugin's root `fields/`. Options pages
+can't be JSON in SCF, so register them in PHP (references/dynamic-content.md).
+
+A field that shows text but no image, or a repeater that shows a number, means SCF doesn't know
+the field: check with `acf_get_field('<key>')`. If a site can't take plugin files, use
+`acf_import_field_group()` and check every sub-field key afterwards, because the import can skip
+sub-fields silently.
+
+## Putting blocks on a page
+
+SCF stores block data flattened, with a key beside every value:
+
+```
+"heading": "Plan with confidence",  "_heading": "field_acme_hero_heading",
+"image": 42,                        "_image": "field_acme_hero_image",
+"items": 3,                         "_items": "field_acme_hero_items",
+"items_0_label": "CPA",             "_items_0_label": "field_acme_hero_items_label"
+```
+
+Don't write this by hand: a wrong key shows up as an empty field. `scripts/write-blocks.php`
+builds it from plain values.
+
+- Front page: `show_on_front` = `page` and `page_on_front` = the page ID.
+- If a section holds the h1, set `_wp_page_template` to `page-no-title` (in both Ipsum and Twenty
+  Twenty-Five), so the title doesn't show twice.
+- Every `#anchor` in the menu must exist on the page. Set it with the block's `anchor`.
+
+## Sections placed in a template
+
+When every entry of a post type has the same designed page (a project, a service), put the section
+blocks in the theme's template file, not in each entry:
+
+- `templates/single-<type>.html`: header part, a `main` group holding the blocks, footer part. Get
+  the block markup from `scripts/write-blocks.php` with `$post_id = 0`.
+- **Block fields hold the wording every entry shares** (headings, button text). The owner edits it
+  once in the Site Editor.
+- **Facts come from the entry being viewed.** In the Site Editor there is no entry, so fall back to
+  a sample one:
+  ```php
+  function acme_current_id($type) {
+    $id = (int) get_the_ID();
+    if ($id && get_post_type($id) === $type) return $id;
+    if (is_singular($type)) return (int) get_queried_object_id();
+    return (int) (get_posts(['post_type' => $type, 'numberposts' => 1, 'fields' => 'ids'])[0] ?? 0);
+  }
+  ```
+- **Tokens in shared wording** ("Walk {project} before you decide"): replace them on the front end
+  only. In the preview, inline editing would save the replaced words into the template.
+- A section with no data for this entry prints nothing for visitors, and says why in the editor.
+- Photos picked in a template are stored as attachment IDs, which differ on every site.
+
+Listings built from blocks work the same way in `archive-<type>.html` and
+`taxonomy-<taxonomy>-<term>.html`. Don't start the slug of a *custom* template with `single-`,
+`archive-`, `page-` or `taxonomy-`: the editor takes the rest for a post type and keeps failing to
+find it.
 
 ## Placing the owner's form
 
-Contact, newsletter, booking and quote forms are **never hand-built** (SKILL.md standing rule).
-The owner creates the form in their form plugin and gives you a **shortcode** or the plugin's
-**block name**. You place it and style it. Use what they gave you verbatim — never guess a
-shortcode or a form ID.
+The owner makes the form in their form plugin and gives you a shortcode or block name. Use it
+exactly as given.
 
-**Default: the form is a sibling core block inside the section's group.**
+**Usual way:** the form is its own block beside yours, so the owner can swap it. These are core
+blocks, so the page goes through references/gutenberg-queue.md.
 
 ```
 {"name": "core/group", "attributes": {"align": "full", "className": "acme-contact"},
@@ -351,65 +295,33 @@ shortcode or a form ID.
  ]}
 ```
 
-`core/shortcode` is the universal path — every form plugin ships one. If the owner names the
-plugin's own block instead, use that; it gives them a form picker in the editor. Either way the
-form stays a **separate block** the owner can swap, re-point or delete without touching your
-section block.
-
-**Fallback — only when the form must render INSIDE a custom block** (e.g. a two-column block
-whose other half is block fields). Give the block a `form_shortcode` string field and render it
-with `do_shortcode()`:
+**When the form has to sit inside a designed block** (one half of two columns), give the block a
+`form_shortcode` text field:
 
 ```php
-$shortcode = trim( $attributes['form_shortcode'] ?? '' );
-if ( $shortcode !== '' && preg_match( '/^\[[a-z0-9_-]+[^\]]*\]$/i', $shortcode ) ) {
-    echo do_shortcode( $shortcode );   // deliberately NOT escaped — see below
+$shortcode = trim((string) get_field('form_shortcode'));
+if (preg_match('/^\[[a-z0-9_-]+[^\]]*\]$/i', $shortcode)) {
+  echo do_shortcode($shortcode); // not escaped: that would print the shortcode as text
 }
 ```
 
-This is the **one exception** to "escape every field at the point of output" above: escaping it
-would print the shortcode as literal text on the page. That is exactly why the `preg_match`
-guard is not optional — it holds the field to a single shortcode call and nothing else. Prefer
-the sibling-block default whenever the layout allows it.
+The pattern check limits the field to a single shortcode, so keep it.
 
-**Styling.** Wrap the form in your prefixed class and target the plugin's own classes from the
-child theme's `style.css`, using theme tokens (references/css-rules.md):
+Style the form from outside with your own wrapper class and tokens. Don't change the plugin's
+markup or classes, because its validation depends on them.
 
-```css
-.acme-contact input[type="text"],
-.acme-contact input[type="email"],
-.acme-contact textarea {
-  font-family: var(--wp--preset--font-family--body);
-  color: var(--wp--preset--color--ink);
-}
-```
+**No shortcode yet?** Finish the rest and put a paragraph in its place: "FORM PLACEHOLDER: replace
+with the contact form shortcode." Mention it in your report. Don't draw input fields: a convincing
+fake form can go live and lose enquiries.
 
-Never rename, strip or restructure the plugin's markup or classes — its validation and submit
-JS depend on them. Style from the outside only. Check the rendered form at all three viewports
-like any other section; plugin defaults rarely match the design's spacing.
+## Not tested yet
 
-**If the shortcode has not arrived** by the time you reach that section: build the rest of the
-section and put a `core/paragraph` in the form's slot that cannot be mistaken for a form —
-e.g. "FORM PLACEHOLDER — replace with the contact form shortcode." Record it in your report.
-Never render input fields as a stand-in: a convincing fake form is the exact failure this rule
-exists to prevent.
+Try these on staging before relying on them:
 
-## Page setup details
+- **Pattern Overrides with custom blocks** (7.0): one synced band with different text per page, via
+  `block_bindings_supported_attributes`.
+- **Current post ID in PHP-only block previews** (7.1).
 
-- Front page: `update_option('show_on_front', 'page')` + `page_on_front` = the page ID.
-- If the theme prints page titles and the design has none: set the no-title template via
-  `_wp_page_template` post meta (`page-no-title` in both Ipsum and Twenty Twenty-Five).
-
-## WP 7.1+ options to try (not yet tested)
-
-Release-note features that may simplify builds. Test each on staging before relying on it.
-
-- **Pattern Overrides with custom blocks** (7.0): a synced pattern whose text changes per page
-  (e.g. a CTA band reused on several pages). Custom blocks opt in via the
-  `block_bindings_supported_attributes` filter. Test with one SCF and one PHP-only block.
-- **SVG Icon API** (7.1): `wp_register_icon_collection()` / `wp_register_icon()` /
-  `wp_get_icon()` — register the design's icons once; the core Icon block and render callbacks
-  can both use them. Would replace the fixed SVG array in render callbacks.
-- **PHP-only blocks get the current post ID in the editor preview** (7.1).
-- **Core PHP-only blocks still can't edit in the canvas** or offer media/link/rich-text controls
-  (explored for 7.1, not shipped, not on the 7.2 roadmap) — that's why rich sections stay SCF.
+Tested on WP 7.2: `wp_register_icon_collection()` and `wp_register_icon()` add your own icons to
+the core Icon block. Core fills icons, so outline sets need
+`.wp-block-icon svg[stroke] { fill: none; }`.

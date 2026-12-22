@@ -1,4 +1,4 @@
-# FluentSnippets — small non-block tweaks only
+# FluentSnippets: small non-block tweaks only
 
 Optional. **Custom blocks don't live here** (references/custom-blocks.md), and global CSS goes in
 the child theme (references/css-rules.md). Use a snippet only for a small PHP hook or CSS tweak
@@ -21,7 +21,7 @@ Meta: `name`, `status` (`published`), `type` (`PHP`, `css`, `js`), `run_at` (PHP
 CSS: `wp_head`; JS: `wp_footer`), `group` (name it after what it does), plus for CSS
 `load_as_file: 'yes'` and `load_in_block_editor: 'yes'`.
 
-## Gotchas (each caused a real failure)
+## Gotchas
 
 - **Don't start `code` with `<?php`** — the API adds it and returns `invalid_code` otherwise.
 - **Wrap named functions in `if (!function_exists(...))`** or use closures — the snippet is
