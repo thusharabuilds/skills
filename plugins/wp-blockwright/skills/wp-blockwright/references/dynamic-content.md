@@ -1,41 +1,30 @@
-# Step 5 — Content + dynamic pages (posts, custom fields, archive, single)
+# Posts, custom fields, archives and single pages
 
-Only run this step if the site actually has blog/CPT content. Sub-order: content first
-(posts/CPTs), then the archive template, then the single template.
+Only for sites with a blog or custom post types. Do the content first, then the archive, then the
+single template.
 
 ## Contents
-- 5a. Creating posts from source content
-- 5b. Custom fields: register meta + Block Bindings
-- 5c. Blog list page: template file + Query Loop
-- 5d. Single post template
-- CPTs and custom taxonomies
-- Site-wide values: SCF options page + Block Bindings
+- Creating posts from source content
+- Custom fields and Block Bindings
+- Blog list
+- Single post
+- Custom post types and taxonomies
+- Site-wide values: options page and bindings
 
-## 5a. Creating posts from source content
+## Creating posts from source content
 
-Converting source articles (markdown/HTML) into Gutenberg posts:
+- **Convert to block markup locally.** Each paragraph, heading, list and list item needs its block
+  comment and classes (`wp-block-heading`, `wp-block-list`). Figures become `core/image` blocks
+  with the attachment ID, the `wp-image-N` class and the caption. Leave out editorial comments.
+- **Send it as a nowdoc and compare md5s.** One lost character breaks block validation.
+- **Find posts by slug first** (`get_page_by_path($slug, OBJECT, 'post')`) and update them.
+- Set featured images with alt text (`_wp_attachment_image_alt`), and real categories.
+- Check that each post returns 200 with no `<!-- wp:` in the output, which is the sign of broken
+  markup.
 
-- **Convert HTML → block markup locally**: every paragraph/heading/list needs its block comment
-  and classes (`wp-block-heading`, `wp-block-list`, per-`li` `wp:list-item`). Inline `<figure>`
-  images become proper `wp:image` blocks (attachment ID, `wp-image-N` class, media-library URL,
-  figcaption kept). Keep meaningful classNames (e.g. a `lead` class on the opening paragraph).
-  Strip editorial HTML comments (image-placement notes are instructions, not content).
-- **Transport is the main risk** — one dropped character breaks block validation. Embed the
-  markup in PHP as a nowdoc (`<<<'EOT'`) and have the script `return md5($content)`; compare
-  against the locally computed hash.
-- **Idempotent by slug**: `get_page_by_path($slug, OBJECT, 'post')` first; update in place.
-- Set featured images AND write alt text to `_wp_attachment_image_alt`. Create real category
-  terms (leave nothing in "Uncategorized"). Stagger publish dates if the source implies a
-  timeline.
-- Verify: every post URL returns 200, title + images present, **zero literal `<!-- wp:` in
-  rendered output** (the tell for broken block markup).
-- Record state for the template steps: `show_on_front`, `page_for_posts`, `posts_per_page`,
-  permalink structure.
+## Custom fields and Block Bindings
 
-## 5b. Custom fields: register meta + Block Bindings
-
-Native blocks CAN display custom-field data — the Block Bindings API (WP 6.5+), no custom block
-and no PHP rendering:
+Core blocks can show a custom field through Block Bindings, with no custom block:
 
 1. **Register the meta in PHP that runs on every request** (a PHP file in the site plugin, e.g. `inc/meta.php`):
 
@@ -49,8 +38,7 @@ add_action('init', function () {
 });
 ```
 
-   `show_in_rest: true` is REQUIRED or the binding renders nothing; `label` surfaces the field
-   in the editor's bindings UI.
+   Without `show_in_rest` the binding renders nothing. `label` is the name shown in the editor.
 2. Populate with `update_post_meta()` via execute-php.
 3. Bind a plain core block:
 
@@ -65,18 +53,20 @@ add_action('init', function () {
    of masked by fallback text.
 
 Bindable (grows each release): image `id/url/title/alt/caption`, heading/paragraph `content`,
-button `url/text/linkTarget/rel`, post-date `datetime`; WP 7.1 adds list items and nested blocks
-(not yet tested here). Meta must
-be `single: true`, not underscore-prefixed; repeaters aren't natively bindable.
+button `url/text/linkTarget/rel`, post-date `datetime`; in WP 7.2 also list items and icons. Meta
+must be `single: true` and not start with an underscore. Repeaters can't be bound.
+
+SCF's own source (`acf/field`) returns raw values (`310000`, not "Rs. 310,000"), and nothing at all
+unless the field has "Allow access to value in editor UI" switched on. For formatted or combined
+values, register your own source (last section).
 
 **Byline pattern**: author credentials ("Jane Doe, CPA") belong to the *article* — store them in
 post meta and bind, don't invent WP user accounts per byline.
 
-## 5c. Blog list page: template file + Query Loop
+## Blog list
 
-Templates are **files in the child theme**, built the same way as the header and footer
-(references/site-frame.md): a one-line template that delegates to a hidden pattern holding the
-blocks. No queue, no browser, no finalize — edit the file, deploy the zip.
+Templates are files in the child theme, like the header (references/site-frame.md): one line that
+delegates to a hidden pattern holding the blocks.
 
 - **Which file:** WordPress uses `home.html` for the posts page if it exists, else `index.html`.
   Ipsum ships `templates/index.html` → `patterns/hidden-index.php` (plus archive, search and
@@ -87,13 +77,13 @@ blocks. No queue, no browser, no finalize — edit the file, deploy the zip.
   next run overwrites them.
 - Via execute-php: create the Blog page + `update_option('page_for_posts', $id)` (with
   `show_on_front = page`), and add a Blog link to the Main menu `wp_navigation` post.
-- Before re-deploying a template, check for a database copy (`wp_template` post with that slug
-  for your theme) — if the owner edited it in the Site Editor, that copy wins over your file.
+- An owner's edit in the Site Editor is saved in the database and wins over your file: check before
+  re-deploying (references/site-frame.md).
 
 The whole page is native blocks — `core/query` + post blocks + a few rules in the child theme's
 `style.css`. The owner edits columns, per-page, excerpt length and ordering in the side panels.
 
-Query Loop decisions that matter:
+Query Loop settings:
 
 - `core/query` with `query.inherit: true` — the posts page uses the main query, so WP owns
   pagination/per-page and `core/query-pagination` works. Pagination renders NOTHING while all
@@ -109,17 +99,17 @@ Query Loop decisions that matter:
 - If the design has no archive page to copy, derive it from the design system — reuse an
   existing card language and the exact tokens.
 
-## 5d. Single post template
+## Single post
 
-Same file recipe: Ipsum's `templates/single.html` → `patterns/hidden-single.php`. Restyle or
-rebuild that pattern, 100% from native blocks:
+Ipsum: `templates/single.html` → `patterns/hidden-single.php`. Restyle or rebuild it from core
+blocks:
 
-- **The editorial-layout trick**: the template's main group gets
+- **Text width:** the template's main group gets
   `layout: {type: "constrained", contentSize: "720px", wideSize: "1040px"}` — a per-group
   override of the theme's sizes. Text reads at 720px; the `alignwide` featured image breaks out
   to 1040px.
 - Head: `core/post-terms` (category pill), `core/post-title {level: 1}` (default is h2!), a flex
-  meta row = bound byline paragraph (5b) + `core/post-date` (separator via CSS
+  meta row = bound byline paragraph + `core/post-date` (separator via CSS
   `time::before {content: "· "}`).
 - `core/post-featured-image {align: "wide", aspectRatio: "16/9"}`; then `core/post-content` bare
   — no layout attribute; the parent group constrains it.
@@ -131,36 +121,54 @@ rebuild that pattern, 100% from native blocks:
   `.wp-block-separator`, `.lead`). The separator needs `opacity: 1` to beat core's
   `has-alpha-channel-opacity` rule.
 
-## CPTs and custom taxonomies
+## Custom post types and taxonomies
 
-Define CPTs, taxonomies and their field groups as **SCF local JSON in the site plugin's root
-`fields/`** (`post_type_acme_service.json`, `taxonomy_acme_service_type.json`,
-`group_acme_service.json`) — not in the dashboard. SCF registers them from the files, so the
-content model ships with the plugin (copy it to the live site and the post type is there, already
-set up), stays next to the blocks that read it, and can't be changed by accident (SCF lists it
-greyed out, with no edit button). Set `show_in_rest` — required for bindings, Query Loop and the
-editor. Easiest way to get a valid file: build it once in SCF on a local site, export the JSON,
-move it into `fields/`, delete the database copy.
+Define them, with their field groups, as SCF JSON in the site plugin's root `fields/`
+(`post_type_acme_service.json`, `taxonomy_acme_service_type.json`, `group_acme_service.json`), not
+in the dashboard. The content model then ships with the plugin and can't be changed by accident.
+Set `show_in_rest`: bindings, Query Loop and the editor need it. Set the post type's `archives`
+label too, because the Breadcrumbs block shows it ("Projects", not "Project archives"). The easiest
+way to a valid file is to build it once in SCF on a local site, export the JSON, and delete the
+database copy. Flush rewrite rules once after the first deploy, or the new URLs return 404.
 
-**Which listing to build:**
-- **A plain list or grid of entries** → Query Loop with the post type set (inherit off), same
-  recipe as the blog list. The owner tunes columns and order in the side panels.
-- **Anything more** — tabs per category, grouped sections with counts, a featured item per
-  group, extra per-item links — → a custom block that queries the entries in PHP
-  (`get_posts`/`get_terms`) and lays them out. The owner still edits entries as entries; the
-  block's own fields hold only its headings and labels. Query Loop can only repeat one card.
-- Inside a Query Loop, for card logic core can't express, a dynamic PHP block reading
-  `$block->context['postId']` (`usesContext: ['postId']`) — never an SCF/instance-field block
-  inside a loop.
+**Lists of entries: build one card and use it everywhere.** The home page, the archive and
+"related items" usually show the same card. Write it once as a PHP function in the site plugin
+(`acme_service_card($post)`), and give each place a small block that chooses the entries
+(`get_posts()`) and prints that card. The card is then changed in one place, and pages of these
+blocks need no Gutenberg queue.
 
-- **"Related items" on a single CPT page**: WP 7.1's Query Loop has an "exclude current post"
-  option (not yet tested here) — use it instead of custom query code.
+- The block's own fields hold only its heading, intro and labels. The owner edits entries as
+  entries. When there are none, the block prints a short message or nothing, and says why in the
+  editor.
+- Archives: put the list block in `archive-<type>.html` (references/custom-blocks.md, "Sections
+  placed in a template").
+- **A custom list has no page numbers.** If it can grow past a page or two, have the archive block
+  loop the main query and print `the_posts_pagination()`, with the page size set in
+  `pre_get_posts`. The Site Editor has no main query, so use `get_posts()` in the preview.
 
-## Site-wide values: SCF options page + Block Bindings
+**Blog posts use Query Loop**, which brings paging and layout controls. If the home page shows
+blog posts in a card of its own design, a custom block with a shared card is fine there too.
+
+If the owner wants WordPress's layout controls for a custom post type, Query Loop works for that as
+well (`inherit` off, same settings as the blog list), with these limits:
+
+- It can't select a post type that isn't public. It shows blog posts instead.
+- A PHP filter on it changes only the front end. The editor preview uses the REST API and needs the
+  same filter there (`rest_<type>_query`).
+- Card logic core can't express needs a PHP block that reads `$block->context['postId']`
+  (`usesContext: ['postId']`), never a block with its own fields.
+- "Exclude current post", for related items, needs WP 7.1.
+
+**Which single page to build:**
+- **Article-like** (a title, a photo, text, a few facts) → core post blocks and bindings, as in
+  "Single post".
+- **A designed page with its own sections** (a project, a service) → the site plugin's blocks in the
+  template (references/custom-blocks.md, "Sections placed in a template").
+
+## Site-wide values: options page and bindings
 
 Values that repeat across pages (contact email, phone, address, socials) go on ONE SCF
-options page — the owner edits them in one place, every page updates. Never hard-code the
-same string into several blocks.
+options page, so the owner changes them once.
 
 1. **Register the page** (PHP in the site plugin — must run on every request):
 
@@ -208,5 +216,4 @@ breaks (a multi-line address, a week of opening hours) and no two links in one p
 email). Expose ready-made single values from the source (`phone_url`, `address` joined with
 commas, a `hours` summary) where one line is enough. Where the design needs lines or several
 links — typically the footer's contact columns — use a small custom block that reads the options
-page in PHP (references/site-frame.md). Never type the values into a pattern as a fallback: the
-owner changes them on the options page and the footer silently keeps the old ones.
+page in PHP (references/site-frame.md).

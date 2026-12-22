@@ -1,95 +1,63 @@
-# Verification — the QA recipes that actually catch bugs
+# Checking the work
 
-Verify after every step, not just at the end; and re-verify neighboring pages after each new
-piece (a template change can regress the home page). API success ≠ content landed — every write
-gets read back (marker string or md5).
+Check each step as you finish it, then every page at the end: a template or shared style can break
+a page you finished earlier.
 
 ## Contents
-- The checklist
-- Front-end markup checks (curl)
-- Responsive checks
-- Behavioral checks (browser)
-- Editor editability check
-- Screenshot gotchas
+- On every page
+- Beside the original design
+- Behaviour
+- In the editor
+- Screenshots
 
-## The checklist
+## On every page
 
-```
-QA pass:
-- [ ] Side by side with the original design: same measurements in both
-- [ ] curl checks on every built page (markup, leaks)
-- [ ] Screenshots at ~390px, ~700px, desktop — nav overlay OPEN included
-- [ ] Horizontal-overflow check at 390px
-- [ ] Focus behavior: pointer vs keyboard
-- [ ] Mobile menu behavior (hit-test, close, anchor scroll)
-- [ ] Editor editability: every custom block's side panel populated
-- [ ] Regression: re-check previously built pages
-```
+Run `scripts/page-check.js` in the browser at 390px, 700px and desktop, plus the design's own
+breakpoints. It reports sideways overflow and the element causing it, leaked block comments and
+editor attributes, dead `#anchor` links, broken images, missing or extra h1s, and the measurements
+of each section. Look at a screenshot at each width too.
 
-## Side by side with the original design
+Also check that the page returns 200, and that it contains what you just wrote.
 
-When the design exists as a page (static HTML, a built site), serve it locally and open it in a
-second tab next to the WordPress page. Run **one measuring script in both tabs** at the same
-viewport: font sizes and line heights of the headings, section heights and paddings, container
-widths, gaps between sections, image boxes. Compare the numbers, not screenshots — a 24px strip
-between two sections or a headline 14px too big is obvious in a table and easy to miss by eye.
-Repeat at the phone and tablet widths.
+The usual cause of overflow is a missing box-sizing reset (references/css-rules.md).
 
-## Front-end markup checks (curl)
+## Beside the original design
 
-Cheap and catches real bugs — curl each page and check:
+If the design is a web page, serve it, open it in a second tab and run `page-check.js` in both at
+the same width. Compare the numbers. A 24px strip between sections or a headline 14px too big is
+easy to see in a table and easy to miss in a screenshot.
 
-- HTTP 200; every section's key markup present (images, repeater rows, anchors).
-- **Zero literal `<!-- wp:` strings** in rendered output (broken block markup).
-- No bare `u0026` (old `&` bug, fixed in Novamira 1.11.3 — see references/custom-blocks.md).
-- Zero `data-acf-inline` strings — inline-editing attributes belong to the editor only.
-- Expected token values (`--wp--preset--*`) and asset URLs; HEAD-check fonts/images (200).
-- When verifying stored block JSON, grep for plain strings — serialized block JSON does not
-  escape slashes (`"source":"core/post-meta"` appears literally).
+## Behaviour
 
-## Responsive checks
+- **Focus:** a mouse click on a link shows no ring, and a real Tab key press does. Calling
+  `.focus()` from a script counts as the keyboard, so it can't test the mouse.
+- **Mobile menu:** the close button is on top (`document.elementFromPoint`), it closes the menu,
+  and tapping a same-page link closes the menu and scrolls.
+- **Tabs, filters and sliders:** work by keyboard, and the content is readable without JavaScript.
 
-- Screenshot at ~390px (phone), ~700px (tablet/mid), and desktop, using the original design's
-  own breakpoints as the reference. Include the mobile nav overlay in its OPEN state.
-- **Horizontal overflow at 390px** — screenshots don't catch it (the page looks fine, it just
-  scrolls sideways). Run in the browser:
-  compare `document.documentElement.scrollWidth` vs `clientWidth`, and walk all elements for
-  `getBoundingClientRect().right > clientWidth` to name the exact offender. The classic cause is
-  the missing border-box reset (references/css-rules.md).
+## In the editor
 
-## Behavioral checks (browser)
+Do this for every custom block, and again after changing a field group. The front end can look
+right while SCF doesn't know a field, because it falls back to the raw value.
 
-- **Focus modality**: a real mouse click on a link must compute `outline: none`
-  (`:focus-visible` false); a real Tab keypress must show the accent ring. Script-only
-  `.focus()` counts as *keyboard* modality — it cannot test the pointer path.
-- **Mobile menu**: `document.elementFromPoint` hit-test on the close X (catches
-  clipped-but-visible-but-unclickable), X-click closes, tapping a link closes the menu AND
-  scrolls to the anchor.
+1. Open the page in the block editor and run `scripts/editor-check.js`. It lists invalid blocks,
+   blocks whose fields are missing, and whether the editor would save something different from what
+   is stored.
+2. Select each new block and look at the side panel: rows present, image thumbnails set, dropdowns
+   on the right value. The preview should look like the design.
+3. For inline editing, click a text and type, then click an image or link and see its pop-up open.
+   Click a link in the preview too: nothing should load.
+4. Open the header, footer and mobile menu patterns and each template in the Site Editor, and run
+   the script there as well.
 
-## Editor editability check
+**Type only on a copy of the page.** Autosave writes a draft's edits into the real post, so test
+text ends up in the content. Duplicate the page, test, and delete the copy.
 
-Mandatory for every custom block, and again after recreating field groups. Open the page in the
-block editor (in the browser the user signed in at the start), select each block via
-`wp.data.dispatch('core/block-editor').selectBlock(clientId)`, and confirm the side panel shows
-**populated** fields (repeater rows present, image thumbnails set, dropdowns on the right
-value). Text fields rendering on the front end does NOT prove fields exist — ACF falls back to
-raw meta (references/custom-blocks.md). Editor previews should show the real design (block.json
-`style` loads inside the editor iframe). For SCF blocks with inline editing, also click a text
-field in the preview and type, and click the image/link to confirm the toolbar editor opens.
+Some browser tools ask the user to approve each click. Prefer reading and measuring, and group the
+clicks you need.
 
-**Type only on a throwaway copy.** Autosave writes a draft's edits straight into the post, so a
-"test, don't save" edit on the real page ends up in its content (real build: "TEST" landed in a
-headline). Duplicate the page for typing tests, delete the copy after, and read the real page's
-content back before publishing. Prefer reading and measuring checks over clicks — some browser
-tools ask the user to approve every click — and group the few real click tests together.
-For theme patterns (header, footer, overlay), open each in the Site Editor and confirm there's no
-"unexpected or invalid content" warning.
+## Screenshots
 
-## Screenshot gotchas
-
-- Lazy-loaded/offscreen images can render as gray boxes in full-page captures even when fine.
-  Confirm with `img.complete && img.naturalWidth > 0` via evaluate, or screenshot the section
-  in-viewport — don't chase phantom bugs. (`naturalWidth` is density-corrected under srcset `w`
-  descriptors — a small number ≠ broken image.)
-- Give screenshot tools an explicit output path — bare relative filenames can land in the
-  project root.
+- Lazy-loaded images can be grey boxes in full-page captures. `page-check.js` tells you whether an
+  image is really broken.
+- Give the screenshot tool an output path, or files land in the project folder.

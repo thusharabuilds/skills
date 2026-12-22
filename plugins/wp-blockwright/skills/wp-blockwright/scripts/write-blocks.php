@@ -1,16 +1,17 @@
 <?php
 /**
- * Page writer for SCF/ACF blocks — run through novamira/execute-php.
+ * Page writer for SCF/ACF blocks. Run it with scripts/run-php.py.
  *
  * Turns plain values into the flattened block data SCF stores
  * (`name: value` + `_name: field_key`, repeaters as `name: count` + `name_0_sub`),
- * writes the page through the fast lane in the editor's own format (defaults
- * dropped, a blank line between blocks), and checks it.
- * Use it only for pages made ENTIRELY of the site plugin's own blocks
- * (references/novamira.md, "fast lane").
+ * writes the page in the editor's own format (defaults dropped, a blank line
+ * between blocks), and checks it. For pages made only of the site plugin's own
+ * blocks (references/novamira.md, "Writing pages").
  *
- * How to use: paste this file as the execute-php code, after setting $spec,
- * $post_id and $markers below (or json_decode them from a base64 string).
+ * How to use: copy this file to wp-build/tools/php/<page>.php and set $spec,
+ * $post_id and $markers. It REPLACES the page's content. With $post_id = 0 it
+ * writes nothing and returns the markup, for a block template in the theme.
+ * Blocks with no SCF fields (PHP-only) take their attributes as 'attrs'.
  * Field values are plain: text as strings, images as attachment IDs, links as
  * ['url' => ..., 'title' => ..., 'target' => ''], repeaters as a list of rows,
  * group fields as an associative array.
@@ -25,7 +26,7 @@ $spec = [
 		'items'   => [ [ 'label' => 'First point' ], [ 'label' => 'Second point' ] ],
 	] ],
 ];
-$post_id = 0;              // existing page to overwrite (a revision is saved first)
+$post_id = 0;              // existing page to overwrite (a revision is saved first); 0 = only return the markup
 $markers = [ 'Plan with confidence' ]; // distinctive strings that must show on the page
 $align   = 'full';         // block align attribute; '' for none
 // ---------------------------------------------------------------------------
@@ -62,13 +63,29 @@ $flatten = function ( array $fields, array $values, string $prefix, array &$data
 $blocks  = [];
 $missing = [];
 foreach ( $spec as $item ) {
+	if ( ! WP_Block_Type_Registry::get_instance()->is_registered( $item['name'] ) ) {
+		$missing[] = $item['name'] . ': not registered on this site';
+		continue;
+	}
+	if ( ! isset( $item['values'] ) ) { // PHP-only block: plain attributes, no SCF data
+		$attrs = $item['attrs'] ?? [];
+		$can   = WP_Block_Type_Registry::get_instance()->get_registered( $item['name'] )->supports['align'] ?? false;
+		if ( $align && ! isset( $attrs['align'] ) && ( true === $can || in_array( $align, (array) $can, true ) ) ) {
+			$attrs['align'] = $align;
+		}
+		if ( ! empty( $item['anchor'] ) ) {
+			$attrs['anchor'] = $item['anchor'];
+		}
+		$blocks[] = [ 'blockName' => $item['name'], 'attrs' => $attrs, 'innerBlocks' => [], 'innerHTML' => '', 'innerContent' => [] ];
+		continue;
+	}
 	$groups = acf_get_field_groups( [ 'block' => $item['name'] ] ); // matched by the group's location rule
 	$fields = [];
 	foreach ( $groups as $group ) {
 		$fields = array_merge( $fields, acf_get_fields( $group ) ?: [] );
 	}
 	if ( ! $fields ) {
-		$missing[] = $item['name'];
+		$missing[] = $item['name'] . ': no field group';
 		continue;
 	}
 	$data = [];
@@ -103,6 +120,9 @@ foreach ( $blocks as &$block ) {
 }
 unset( $block );
 $content = implode( "\n\n", array_map( 'serialize_block', $blocks ) );
+if ( ! $post_id ) {
+	return [ 'markup' => $content, 'md5' => md5( $content ) ];
+}
 wp_save_post_revision( $post_id ); // one-click undo for the owner
 $result = wp_update_post( wp_slash( [ 'ID' => $post_id, 'post_content' => $content ] ), true ); // wp_slash: keeps backslashes and quotes intact
 if ( is_wp_error( $result ) ) {
